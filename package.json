@@ -5,10 +5,10 @@
     "@tgcloud/cli": "^0.2.0"
   },
   "scripts": {
-    "deploy": "tgcloud push",
+    "deploy": "npm test && tgcloud push",
     "migrate": "tgcloud migrate",
     "status": "tgcloud status",
-    "test": "node --import ./tests/loader.mjs --test --test-concurrency=1 tests/bot.test.mjs",
+    "test": "node --import ./tests/setup.mjs --test \"tests/*.test.mjs\"",
     "run": "tgcloud run"
   },
   "engines": {

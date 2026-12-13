@@ -1,25 +1,25 @@
-// Static configuration. Business values (prices, minimums, addresses, support
-// username...) are NOT here: admins set them from the in-bot panel (/admin).
+// Fixed configuration. Business rules live in the admin panel (settings), not here.
+// The bot token is never needed: the platform's `api` is already bound to this bot.
 
-export const BRAND = 'روشا';
-export const BOT_USERNAME_FALLBACK = 'RoshaAgencybot';
+/** The owner is always an admin and is the only one who can add or remove admins. */
+export const OWNER = Object.freeze({
+  tgId: 814256165,
+  firstName: 'AMISEF',
+  username: 'Alferd_NobeL',
+});
 
-// The owner (main admin). Always an admin and cannot be removed from the panel.
-export const OWNER_ID = 814256165;
+export const BOT_USERNAME = 'RoshaAgencybot';
 
-// Numeric IDs that are always admins. Other admins are added from the panel (🛠 → 👮 مدیران).
-export const ADMIN_IDS = [OWNER_ID];
+/** A half-finished form (transfer, settings edit…) expires after this many seconds. */
+export const SESSION_TTL = 60 * 60;
 
-// Limits that protect the bot, not business rules.
-export const LIMITS = {
-  channelsPerUser: 20,
+/** Lists in the bot show this many rows per page. */
+export const PAGE_SIZE = 8;
+
+/** Broadcast messages sent per invocation (Telegram allows ~30 messages/second). */
+export const BROADCAST_BATCH = 25;
+
+export const LIMITS = Object.freeze({
   noteMaxLength: 500,
   reasonMaxLength: 300,
-  pageSize: 6,
-  historyPageSize: 8,
-  broadcastMaxPerRun: 300,
-  sessionTtlSeconds: 24 * 3600,
-};
-
-// IDs used by automated tests (`tgcloud run ... --ctx '{ test: true }'`). Never real users.
-export const TEST_ID_MIN = 900_000_000_000;
+});

@@ -1,0 +1,153 @@
+// Admin home, stats and audit log.
+
+import { REQUEST_TYPES } from '../../core/adtypes.js';
+import { esc, fa, faDateTime, num } from '../../core/format.js';
+import { formatUsdt } from '../../core/money.js';
+import { countPendingAdvDeposits } from '../../services/adv_deposits.js';
+import { recent } from '../../services/audit.js';
+import { openOrderCounts } from '../../services/orders.js';
+import { countPending } from '../../services/payments.js';
+import { countPending as countPendingMedia } from '../../services/media.js';
+import { countByStatus } from '../../services/requests.js';
+import { overview } from '../../services/stats.js';
+import { B, PRIMARY, hint, ikb, msg, row, title } from '../ui.js';
+
+export async function homeView(c) {
+  const [pending, mediaPending, reqCounts, orderCounts, advDeps] = await Promise.all([
+    countPending(),
+    countPendingMedia(),
+    countByStatus(),
+    openOrderCounts(),
+    countPendingAdvDeposits(),
+  ]);
+  const reqNew = Number(reqCounts.new || 0);
+  const reqTalk = Number(reqCounts.talking || 0);
+  const rows = [
+    [[`📥 درخواست‌های تبلیغ${reqNew ? ` (${reqNew})` : ''}`, 'Arl:n:0', reqNew ? PRIMARY : undefined], [`🤝 هماهنگی${reqTalk ? ` (${reqTalk})` : ''}`, 'Arl:t:0']],
+    [[`🗂 بررسی رسانه‌ها${mediaPending ? ` (${mediaPending})` : ''}`, 'Amq', mediaPending ? PRIMARY : undefined], ['📣 کمپین‌ها', 'Acp']],
+    [['📈 گزارش جذب نمایش‌دهنده', 'Aacq']],
+    [['⚙️ تنظیمات کل', 'As:global:-'], ['📦 نوع تبلیغ', 'Aat']],
+    [['🎯 تنظیمات کمپین', 'Ac'], [`🏦 درخواست‌های مالی${pending ? ` (${pending})` : ''}`, 'Ap:0']],
+    [['🔎 جستجوی کاربر', 'Asr'], ['📋 لیست کاربران', 'Al:0']],
+    [['💰 اصلاح موجودی', 'Aadj'], ['📣 پیام همگانی', 'Ab']],
+    [['📊 آمار', 'Ast'], ['🧾 گزارش تغییرات', 'Alog']],
+  ];
+  if (orderCounts.pending || orderCounts.active) {
+    rows.splice(2, 0, [[`🧾 سفارش قدیمی در انتظار (${orderCounts.pending})`, 'Aol:pending:0'], [`🟢 سفارش قدیمی فعال (${orderCounts.active})`, 'Aol:active:0']]);
+  }
+  if (advDeps) {
+    rows.splice(2, 0, [[`💵 واریز قدیمی در انتظار (${advDeps})`, 'Adp:0', PRIMARY]]);
+  }
+  if (c.isOwner) rows.push([['👮 مدیریت ادمین‌ها', 'Ad']]);
+  return {
+    text: msg(
+      title('👑', 'پنل مدیریت'),
+      row('👤 ادمین', `${esc(c.from.first_name || '')}${c.isOwner ? ' (مالک)' : ''}`),
+      pending ? `🔔 <b>${pending}</b> درخواست مالی در انتظار بررسی است.` : null,
+      mediaPending ? `🗂 <b>${mediaPending}</b> رسانه در انتظار بررسی است.` : null,
+      'یک بخش را انتخاب کنید 👇',
+    ),
+    extra: { reply_markup: ikb(rows) },
+  };
+}
+
+export const backHome = ['🔙 پنل مدیریت', 'Ah'];
+
+async function home(c) {
+  await c.clearState();
+  const v = await homeView(c);
+  if (c.cb) {
+    await c.toast();
+    await c.show(v.text, v.extra);
+  } else await c.reply(v.text, v.extra);
+}
+
+async function stats(c) {
+  const s = await overview();
+  const rc = s.requests?.counts || {};
+  const byTypeLines = (s.requests?.byType || []).map((x) => {
+    const t = REQUEST_TYPES[x.adType];
+    return row(t ? `${t.emoji} ${t.label}` : esc(x.adType), fa(x.count));
+  });
+  await c.toast();
+  await c.show(
+    msg(
+      title('📊', 'آمار ربات'),
+      [
+        '<b>👥 کاربران</b>',
+        row('کل کاربران', `<b>${num(s.users)}</b>`),
+        row('عضو جدید امروز', num(s.newToday)),
+        row('عضو جدید ۷ روز', num(s.newWeek)),
+        row('فعال ۲۴ ساعت', num(s.activeDay)),
+        row('مسدود', num(s.banned)),
+        row('ربات را بلاک کرده‌اند', num(s.blocked)),
+      ].join('\n'),
+      [
+        '<b>📋 درخواست‌های تبلیغ</b>',
+        row('کل درخواست‌ها', `<b>${num(s.requests?.total || 0)}</b>`),
+        row('امروز', num(s.requests?.today || 0)),
+        row('جدید | هماهنگی', `${num(rc.new || 0)} | ${num(rc.talking || 0)}`),
+        row('انجام‌شده | بسته‌شده', `${num(rc.done || 0)} | ${num(rc.closed || 0)}`),
+        ...byTypeLines,
+      ].join('\n'),
+      [
+        '<b>💰 مالی</b>',
+        row('موجودی قابل استفاده کاربران', formatUsdt(s.main)),
+        row('در انتظار', formatUsdt(s.pending)),
+        row('رزرو شده', formatUsdt(s.locked)),
+        row('درآمد پلتفرم', `<b>${formatUsdt(s.revenue)}</b>`),
+        row('تعداد تراکنش‌ها', num(s.transactions)),
+      ].join('\n'),
+      ['<b>🏦 درخواست‌های مالی در انتظار</b>', row('واریز', num(s.pendingDeposits)), row('برداشت', num(s.pendingWithdrawals))].join('\n'),
+    ),
+    { reply_markup: ikb([[['🔄 به‌روزرسانی', 'Ast']], [backHome]]) },
+  );
+}
+
+const ACTIONS = {
+  setting_set: '⚙️ تغییر تنظیم',
+  setting_clear: '↩️ حذف تنظیم',
+  balance_adjust: '💰 اصلاح موجودی',
+  admin_add: '➕ افزودن ادمین',
+  admin_remove: '➖ حذف ادمین',
+  user_ban: '🚫 مسدودسازی',
+  user_unban: '✅ رفع مسدودی',
+  deposit_approve: '💵 تایید واریز',
+  deposit_reject: '❌ رد واریز',
+  withdraw_approve: '🏧 تایید برداشت',
+  withdraw_reject: '❌ رد برداشت',
+  broadcast: '📣 پیام همگانی',
+  media_approve: '🗂 تایید رسانه',
+  media_reject: '⛔️ رد رسانه',
+  campaign_create: '📣 کمپین جدید',
+  campaign_status: '📣 تغییر وضعیت کمپین',
+  request_status: '📋 تغییر وضعیت درخواست تبلیغ',
+  order_approve: '✅ تایید سفارش قدیمی',
+  order_pause: '⏸ توقف سفارش قدیمی',
+  order_resume: '▶️ ادامه سفارش قدیمی',
+  order_complete: '✅ تکمیل سفارش قدیمی',
+  order_close: '🏁 بستن سفارش قدیمی',
+  order_refund: '⛔️ رد/لغو سفارش قدیمی',
+};
+
+async function auditLog(c) {
+  const rows = await recent(12);
+  const lines = rows.map((r) => {
+    const who = r.first_name ? esc(r.first_name) : `<code>${r.actor_tg_id}</code>`;
+    const change = r.action === 'setting_set' ? ` → <code>${esc(JSON.stringify(r.after?.value ?? null).slice(0, 60))}</code>` : '';
+    const reason = r.reason ? `\n      📝 ${esc(r.reason.slice(0, 80))}` : '';
+    return `${ACTIONS[r.action] || esc(r.action)} · ${who}\n      <code>${esc(r.target)}</code>${change}\n      🕒 ${faDateTime(r.created_at)}${reason}`;
+  });
+  await c.toast();
+  await c.show(msg(title('🧾', 'گزارش تغییرات اخیر'), lines.length ? lines.join('\n\n') : '📭 هنوز تغییری ثبت نشده.', hint('۱۲ مورد آخر')), {
+    reply_markup: ikb([[['🔄 به‌روزرسانی', 'Alog']], [backHome]]),
+  });
+}
+
+export function register(r) {
+  r.command('admin', home, { admin: true });
+  r.button(B.ADMIN, home, { admin: true });
+  r.callback('Ah', home);
+  r.callback('Ast', stats);
+  r.callback('Alog', auditLog);
+}
